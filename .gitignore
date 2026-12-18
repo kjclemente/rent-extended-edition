@@ -1,0 +1,23 @@
+# Source media
+/Input Files/*
+!/Input Files/.gitignore
+
+# Local configuration and Python environment
+/config.toml
+/.codex/
+/.venv/
+__pycache__/
+*.py[cod]
+
+# Prepared media, renders, and generated reports
+/Audio Cache/
+/Theatrical Clips/
+/Previews/
+/Analysis Reports/
+*.mkv
+*.[fF][lL][aA][cC]
+*.[hH][tT][mM][lL]
+
+# HTML templates used to generate reports
+!/rent_tools/inspection_graph.html
+!/rent_tools/tone_report.html

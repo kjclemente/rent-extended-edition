@@ -1,0 +1,112 @@
+# Frame numbers are zero-based. The first frame of each source file is frame 0.
+
+# --- Source media ---
+
+# Input filenames are relative to Input Files/. Absolute paths are also supported.
+
+[inputs]
+theatrical_movie = "Rent (2005).mkv"
+deleted_scenes = "Rent Deleted Scenes.mkv"
+
+# Count only audio tracks, starting at 1. Choose the main 5.1 track shown by
+# python rent_tools.py list-audio-tracks
+theatrical_audio_track = 1
+
+# --- Prepared media ---
+
+[clips]
+# Use prepared video from Theatrical Clips/.
+enabled = true
+
+[audio_cache]
+# Use prepared PCM audio from Audio Cache/.
+enabled = true
+
+# --- Movie output ---
+
+[movie]
+# Add AC-3 5.1 at 640 kbps as a second track. LPCM remains the default.
+include_compatibility_track = true
+
+# --- Deleted-scene processing ---
+
+[video]
+# Height of EACH top and bottom black bar in the source, in even pixels.
+# The renderer adjusts the black bars in the deleted scenes to match the theatrical movie.
+# Equal heights skip the correction.
+theatrical_letterbox_height = 140
+deleted_letterbox_height = 146
+
+[deleted_video.goodbye_love]
+# Smooth moving stair-steps along facial outlines.
+# Optional, requires NumPy. Tuned for the 20th-anniversary deleted scenes.
+enable_facial_antialiasing = false
+
+# First frame of the shot in the deleted scenes where Roger changes rooms
+# while packing to leave. All repair times are relative to this frame,
+# independent of the cemetery start.
+antialiasing_reference_frame = 6318
+
+[deleted_audio]
+# Upper cutoff for the deleted-scenes stereo track. Set to 0 to disable it.
+cutoff_hz = 15300
+
+# --- Scene edits ---
+
+# Audio timestamps are measured from the start of the theatrical video.
+
+[offsets]
+# Compare the same shot in your source and the reference cut. Enter your
+# frame number minus the reference frame number. Positive shifts move later.
+# The theatrical shift also moves audio timestamps by 2,002 samples per frame.
+theatrical_frames = 0
+deleted_frames = 0
+
+# Ranges from the deleted scenes include the start and end frames.
+# The start_frame and end_frame settings select both picture and audio.
+
+[edits.halloween]
+# Insert before this theatrical frame, then resume at the same frame.
+theatrical_insert_frame = 159600  # First frame after "I'll Cover You (Reprise)"
+start_frame = 1503
+end_frame = 3635
+
+[edits.goodbye_love]
+# Last theatrical frame kept at the end of the Goodbye Love fade-out.
+theatrical_end_frame = 163181
+# First returning theatrical frame, at the start of the fade-in to "What You Own".
+theatrical_resume_frame = 163255
+
+# Last retained sample of "Goodbye Love" in the theatrical cut, after the picture cuts to black.
+theatrical_audio_end_timestamp = "01:53:27.900"
+# First retained sample of "What You Own", before the picture fades in.
+theatrical_audio_resume_timestamp = "01:53:27.914"
+
+start_frame = 3708
+end_frame = 11800
+
+[edits.she_still_loves_you]
+# Frame of the first projector close-up after Mark begins his
+# "December 24, 1990" narration in your theatrical source.
+# The dissolve into the deleted scene starts 260 frames before this reference.
+# The theatrical picture resumes 157 frames before this reference.
+theatrical_reference_frame = 170556
+start_frame = 11873
+end_frame = 13395
+
+[edits.alternate_ending]
+# Cut to the deleted footage at this theatrical frame.
+theatrical_insert_frame = 182641
+# Resume the theatrical picture at this frame.
+theatrical_resume_frame = 185239
+
+# Center of the crossfade from theatrical audio to audio from the deleted scenes.
+# In "Finale B", the handoff falls between Mark's second sung line and Roger's first.
+theatrical_audio_handoff_timestamp = "02:06:18.928"
+# First sample of the theatrical credits song, which starts over black.
+theatrical_audio_resume_timestamp = "02:08:44.671"
+
+# First frame of the shot focused on Mark's projected film.
+video_start_frame = 14615
+# Last frame of the deleted footage before the cut to black.
+video_end_frame = 17214

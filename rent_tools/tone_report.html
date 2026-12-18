@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deleted-scenes tone inspection</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f3f6f7;color:#172d38;margin:0 auto;padding:24px;max-width:1200px}
+h1{margin:0}h2{font-size:1.2rem;margin-top:1.65rem}p{margin:.45rem 0}small,.note{color:#435e6d}
+.chart{position:relative}canvas{width:100%;height:auto;display:block;background:#fff;border-radius:5px;cursor:crosshair;touch-action:none}
+.plot-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin-bottom:8px}
+.plot-header h2{margin-bottom:0}.plot-header p{margin-bottom:0}
+#reset-zoom{white-space:nowrap}
+button{font:inherit;color:#174f68;background:#e4f0f2;border:1px solid #b7ced9;border-radius:4px;padding:6px 10px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.cutoff-panel{padding:10px 12px;background:#e4f0f2;border-radius:4px;margin-top:12px}
+#suggestion{margin:0;font-weight:600}
+#selected-tones{display:flex;flex-wrap:wrap;align-items:center;gap:6px;list-style:none;margin:6px 0 0;padding:0;min-height:28px}
+#selected-tones li{font-size:.875rem;background:white;border:1px solid #bdd3df;border-radius:4px;padding:2px 3px 2px 8px}
+#selected-tones button{line-height:1;padding:3px 5px;margin-left:4px}
+#cursor-info{position:absolute;pointer-events:none;padding:8px 10px;background:#142b3a;color:white;border-radius:4px;white-space:nowrap;font-size:.85rem;font-variant-numeric:tabular-nums}
+#cursor-levels{display:block;color:#deecf1;margin-top:2px}
+#scale{background:linear-gradient(to right,#0d1930,#326d83,#56b99f,#ffdc78);height:8px;width:160px;display:inline-block;vertical-align:middle}
+.swatch{display:inline-block;width:12px;height:8px;margin-left:8px}
+</style>
+<h1>Deleted-scenes tone inspection</h1>
+<p id="source" class="note"></p>
+<div class="cutoff-panel">
+  <p id="suggestion" role="status"></p>
+  <ul id="selected-tones" aria-label="Selected tone frequencies"></ul>
+</div>
+<div class="plot-header">
+  <div>
+    <h2>Where the tones occur</h2>
+    <p class="note">In the Original plot, look for a bright horizontal stripe. Click just inside the stripe where it meets the darker area below. Hover to check the Hz or drag a box to zoom both plots.</p>
+  </div>
+  <button type="button" id="reset-zoom" disabled>Reset zoom</button>
+</div>
+<div class="chart">
+  <canvas id="heat" width="1200" height="636" aria-label="Original and filtered spectrograms on the same scale"></canvas>
+  <div id="cursor-info" hidden><strong id="cursor-position"></strong><span id="cursor-levels"></span></div>
+</div>
+<p><small>Bin level −130 dBFS <span id="scale"></span> −60 dBFS · Two-second windows at one-second intervals
+  <span class="swatch" style="background:#a6cdd9"></span> Retained audio
+</small></p>
+<script>
+const data = __DATA__;
+const {times, frequencies, ranges, minTime, maxTime} = data;
+const unpack = encoded => Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+const before = unpack(data.before), after = unpack(data.after), bands = frequencies.length;
+const heat = document.getElementById('heat');
+const cursor = document.getElementById('cursor-info');
+const position = document.getElementById('cursor-position');
+const levels = document.getElementById('cursor-levels');
+const reset = document.getElementById('reset-zoom');
+const toneList = document.getElementById('selected-tones');
+const suggestion = document.getElementById('suggestion');
+const selected = new Set(data.selectedBands);
+const left = 85, right = 1152, width = right - left;
+const low = frequencies[0], high = frequencies[bands - 1];
+const tops = [50, 333], height = 245;
+const colors = [[13,25,48],[50,109,131],[86,185,159],[255,220,120]];
+const fullView = {start: minTime, end: maxTime, low, high};
+let view = fullView;
+let drag = null;
+const timeX = time => left + width * (time - view.start) / (view.end - view.start);
+const timeAt = x => view.start + (x - left) * (view.end - view.start) / width;
+const frequencyAt = y => view.high - y * (view.high - view.low) / height;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const db = (values, window, band) => values[window * bands + band] - 180;
+const formatLevel = value => value === -180 ? '≤ −180 dBFS' : `${value} dBFS`;
+const formatHz = band => frequencies[band].toLocaleString(undefined, {maximumFractionDigits: 1}) + ' Hz';
+
+document.getElementById('source').textContent = data.file + ' · ' +
+    (data.cutoff ? data.cutoff.toLocaleString() + ' Hz preview cutoff' : 'Preview cutoff off');
+
+function updateSuggestion() {
+  toneList.replaceChildren();
+  const matched = [];
+  for (const band of [...selected].sort((a, b) => a - b)) {
+    const options = data.cutoffOptions[band];
+    if (options !== null) matched.push(options);
+    const item = document.createElement('li');
+    item.textContent = formatHz(band) + (options === null ? ' · No retained match' : '');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove ${formatHz(band)}`);
+    remove.addEventListener('click', () => {
+      selected.delete(band);
+      updateSuggestion();
+    });
+    item.append(remove);
+    toneList.append(item);
+  }
+
+  if (selected.size === 0) {
+    suggestion.textContent = 'Select tones on the graph to get a cutoff suggestion.';
+  } else if (matched.length === 0) {
+    suggestion.textContent = 'No matching tones found in retained audio.';
+  } else {
+    const cutoff = matched[0].find(hz => matched.every(options => options.includes(hz)));
+    const scope = matched.length < selected.size ? ' for the matched tones' : '';
+    suggestion.textContent = cutoff === undefined ? 'No tested cutoff suppresses every matched tone.' :
+        `Suggested cutoff: ${cutoff.toLocaleString()} Hz${scope}`;
+  }
+  restorePlots();
+}
+
+function timestamp(time) {
+  const ms = Math.round(Math.abs(time) * 1000);
+  const s = Math.floor(ms / 1000);
+  const hms = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  return (time < 0 ? '−' : '') + hms + '.' + String(ms % 1000).padStart(3, '0');
+}
+
+function text(ctx, label, x, y, align='left') {
+  ctx.textAlign = align;
+  ctx.fillStyle = '#274653';
+  ctx.font = '14px system-ui';
+  ctx.fillText(label, x, y);
+}
+
+// Share the same time and frequency bins between the two plots and the hover readout.
+const windows = new Uint32Array(width);
+const rows = new Uint32Array(height);
+const background = document.createElement('canvas');
+background.width = heat.width;
+background.height = heat.height;
+const base = background.getContext('2d');
+const ctx = heat.getContext('2d');
+
+function paintHeatmap(values, top) {
+  const image = base.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
+    const band = rows[y];
+    for (let x = 0; x < width; x++) {
+      const pixel = 4 * (y * width + x);
+      const scale = clamp((db(values, windows[x], band) + 130) / 70, 0, 1) * 3;
+      const color = Math.min(2, Math.floor(scale));
+      const blend = scale - color;
+      for (let n = 0; n < 3; n++) image.data[pixel + n] = colors[color][n] * (1 - blend) + colors[color + 1][n] * blend;
+      image.data[pixel + 3] = 255;
+    }
+  }
+  base.putImageData(image, left, top);
+}
+
+function drawView() {
+  let sample = 0;
+  for (let x = 0; x < width; x++) {
+    const time = timeAt(left + x + 0.5);
+    while (sample + 1 < times.length && time > (times[sample] + times[sample + 1]) / 2) sample++;
+    windows[x] = sample;
+  }
+  for (let y = 0; y < height; y++) {
+    rows[y] = Math.round((frequencyAt(y + 0.5) - low) * (bands - 1) / (high - low));
+  }
+
+  base.clearRect(0, 0, background.width, background.height);
+  for (const [label, start, end] of ranges) {
+    const x0 = Math.max(left, timeX(start)), x1 = Math.min(right, timeX(end));
+    if (x1 <= x0) continue;
+    base.fillStyle = '#a6cdd9';
+    base.fillRect(x0, 12, x1 - x0, 14);
+    if (x1 - x0 > label.length * 8) text(base, label, (x0 + x1) / 2, 23, 'center');
+  }
+  tops.forEach((top, i) => {
+    text(base, i ? 'After cutoff' : 'Original', left, top - 7);
+    paintHeatmap(i ? after : before, top);
+    for (let tick = 0; tick <= 4; tick++) {
+      const offset = height * tick / 4;
+      text(base, Math.round(frequencyAt(offset)) + ' Hz', left - 7, top + 5 + offset, 'right');
+    }
+  });
+  const span = view.end - view.start;
+  const spacing = [1,2,5,10,15,30,60,120,180,300,600].find(s => s >= span / 6.2) || Math.ceil(span / 6);
+  for (let tick = Math.ceil(view.start / spacing) * spacing; tick <= view.end; tick += spacing) {
+    text(base, timestamp(tick).slice(0, -4), timeX(tick), 606, 'center');
+  }
+  reset.disabled = view === fullView;
+  restorePlots();
+}
+
+function restorePlots() {
+  ctx.clearRect(0, 0, heat.width, heat.height);
+  ctx.drawImage(background, 0, 0);
+  cursor.hidden = true;
+  ctx.strokeStyle = 'rgba(255,220,120,0.85)';
+  ctx.setLineDash([2, 5]);
+  ctx.beginPath();
+  for (const band of selected) {
+    const frequency = frequencies[band];
+    if (frequency < view.low || frequency > view.high) continue;
+    const y = height * (view.high - frequency) / (view.high - view.low);
+    for (const top of tops) {
+      ctx.moveTo(left, top + y);
+      ctx.lineTo(right, top + y);
+    }
+  }
+  ctx.stroke();
+}
+drawView();
+updateSuggestion();
+
+function pointerPosition(event) {
+  const rect = heat.getBoundingClientRect();
+  const cursorX = event.clientX - rect.left, cursorY = event.clientY - rect.top;
+  const x = cursorX * heat.width / rect.width, y = cursorY * heat.height / rect.height;
+  const top = tops.find(row => y >= row && y < row + height);
+  return {x, y, top, cursorX, cursorY, rect};
+}
+
+function selection(point) {
+  const x = clamp(point.x, left, right), y = clamp(point.y - drag.top, 0, height);
+  return {x0: Math.min(drag.x, x), x1: Math.max(drag.x, x), y0: Math.min(drag.y, y), y1: Math.max(drag.y, y)};
+}
+
+reset.addEventListener('click', () => {
+  view = fullView;
+  drawView();
+});
+
+heat.addEventListener('pointerdown', event => {
+  const {x, y, top} = pointerPosition(event);
+  if (event.button !== 0 || drag || top === undefined || x < left || x >= right) return;
+  drag = {id: event.pointerId, x, y: y - top, top, moved: false};
+  heat.setPointerCapture(event.pointerId);
+  restorePlots();
+});
+
+heat.addEventListener('pointermove', event => {
+  const point = pointerPosition(event);
+  const {x, y, top, cursorX, cursorY, rect} = point;
+  restorePlots();
+  if (drag) {
+    if (drag.id !== event.pointerId) return;
+    const {x0, x1, y0, y1} = selection(point);
+    if (x1 - x0 >= 5 || y1 - y0 >= 5) drag.moved = true;
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.strokeStyle = 'white';
+    for (const row of tops) {
+      ctx.fillRect(x0, row + y0, x1 - x0, y1 - y0);
+      ctx.strokeRect(x0, row + y0, x1 - x0, y1 - y0);
+    }
+    return;
+  }
+  if (top === undefined || x < left || x >= right) return;
+
+  const relativeY = y - top;
+  const band = rows[Math.floor(relativeY)];
+  const window = windows[Math.floor(x - left)];
+  position.textContent = `${formatHz(band)} · ${timestamp(timeAt(x))}`;
+  levels.textContent = `Original ${formatLevel(db(before, window, band))} · Filtered ${formatLevel(db(after, window, band))}`;
+  cursor.hidden = false;
+  cursor.style.left = Math.max(4, Math.min(cursorX + 14, rect.width - cursor.offsetWidth - 4)) + 'px';
+  cursor.style.top = Math.max(4, Math.min(cursorY + 14, rect.height - cursor.offsetHeight - 4)) + 'px';
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (const row of tops) {
+    ctx.moveTo(x, row);
+    ctx.lineTo(x, row + height);
+    ctx.moveTo(left, row + relativeY);
+    ctx.lineTo(right, row + relativeY);
+  }
+  ctx.stroke();
+});
+
+heat.addEventListener('pointerup', event => {
+  if (drag?.id !== event.pointerId) return;
+  const point = pointerPosition(event);
+  const {x0, x1, y0, y1} = selection(point);
+  const click = !drag.moved && x1 - x0 < 5 && y1 - y0 < 5 && point.top === drag.top &&
+      point.x >= left && point.x < right;
+  drag = null;
+  if (click) {
+    selected.add(rows[Math.floor(point.y - point.top)]);
+    updateSuggestion();
+    return;
+  }
+  const start = timeAt(x0), end = timeAt(x1);
+  const lowHz = frequencyAt(y1), highHz = frequencyAt(y0);
+  if (x1 - x0 < 8 || y1 - y0 < 8 || end - start < 1 || highHz - lowHz < (high - low) / (bands - 1)) {
+    restorePlots();
+    return;
+  }
+  view = {start, end, low: lowHz, high: highHz};
+  drawView();
+});
+heat.addEventListener('lostpointercapture', () => {
+  if (drag) {
+    drag = null;
+    restorePlots();
+  }
+});
+heat.addEventListener('pointerleave', restorePlots);
+</script>
+</html>

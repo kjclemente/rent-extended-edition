@@ -1,0 +1,2 @@
+# Required for facial anti-aliasing and inspect-tones.
+numpy==2.5.5
