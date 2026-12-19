@@ -5,13 +5,15 @@
 
 ## Overview
 
-This project renders an extended cut of *Rent* (2005) by adding footage from five deleted scenes to the theatrical movie.
+This project renders an extended cut of *Rent* (2005) using the theatrical movie and footage from up to five deleted scenes.
 
-- My Cat Fell (without the final shot of Angel and Collins laughing)
+- My Cat Fell (optional, included by default)
 - Halloween
 - Goodbye Love (extended)
 - She Still Loves You
 - Alternate Ending
+
+My Cat Fell is optional because Mark appears suddenly at the start of the inserted footage, creating a slight continuity issue. To omit the scene from the full movie, set `enabled = false` under `[edits.my_cat_fell]` in `config.toml`.
 
 This script is intended for use with legally obtained copies of the theatrical movie and deleted scenes. The public release contains no source media. Supply both files to render the extended cut.
 

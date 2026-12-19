@@ -5,9 +5,9 @@ from array import array
 from rent_shared.config import DELETED_SCENES_KEY, THEATRICAL_MOVIE_KEY
 from rent_shared.frame_source import resolve_frame_source
 
-from .audio import CHANNELS, RATE, SAMPLES_PER_FRAME
+from .audio import CHANNELS, RATE, SAMPLES_PER_FRAME, focus_dialogue
 from .audio_transitions import crossfade, equal_power_gain, fade
-from .edits import AudioHandoff, CutToBlack, Dissolve, FadeThroughBlack, FromBlack
+from .edits import AudioHandoff, AudioPrelap, CutToBlack, Dissolve, FadeThroughBlack, FromBlack
 from .facial_antialiasing import overlay_crops, prepare_crops
 from .letterbox import letterbox_filter
 from .scene_media import video_range
@@ -26,7 +26,9 @@ def write_audio(audio, window, stream):
     first, skip = edit.start_frame, 0
     if isinstance(edit.entrance, AudioHandoff):
         first, skip = divmod(edit.deleted_audio_start_sample, SAMPLES_PER_FRAME)
-    scene = memoryview(audio.scene(first, edit.deleted_stop_frame - first))
+    scene = memoryview(audio.scene(first, edit.end_frame + 1 - first))
+    if edit.focus_center:
+        focus_dialogue(scene)
     resume = len(context) - window.follow * stride
     prelap = 0
     if isinstance(edit.exit, CutToBlack):
@@ -55,16 +57,16 @@ def write_audio(audio, window, stream):
             keep = (edit.entrance.audio_end_sample + 1 - window.first_frame * SAMPLES_PER_FRAME) * CHANNELS
         fade(context, CHANNELS, keep // CHANNELS - ANTI_CLICK, ANTI_CLICK, fade_in=False)
         fade(scene, CHANNELS, 0, fade_in_samples, fade_in=True)
-    if isinstance(edit.exit, AudioHandoff):
-        # Replace the start of the returning audio without moving its clock.
-        # The read is frame-rounded, but the mix ends at the exact sample.
-        stop = (edit.end_frame + 1 - first) * stride
-        tail = scene[stop:stop + edit.return_samples * CHANNELS]
-        delay = (edit.return_samples - edit.exit.length) * CHANNELS
-        incoming = memoryview(returning)
-        incoming[:delay] = tail[:delay]
-        crossfade(tail, incoming[delay:], CHANNELS, edit.exit.length, curve=equal_power_gain)
-        scene = scene[:stop]
+    if isinstance(edit.exit, AudioPrelap):
+        # Mix the theatrical lead into the last deleted frames without
+        # shifting the first sample played under the returning picture.
+        transition = edit.exit
+        incoming = context[resume - transition.lead * CHANNELS:resume]
+        fade(incoming, CHANNELS, 0, transition.fade_in, fade_in=True)
+        fade(scene, CHANNELS, len(scene) // CHANNELS - transition.fade_out, transition.fade_out, fade_in=False)
+        tail = scene[-len(incoming):]
+        for i, sample in enumerate(incoming):
+            tail[i] += sample
     elif isinstance(edit.exit, FadeThroughBlack):
         length = edit.exit.fade_out * SAMPLES_PER_FRAME
         fade(scene, CHANNELS, edit.scene_frames * SAMPLES_PER_FRAME - length, length, fade_in=False)

@@ -48,6 +48,26 @@ def upmix_stereo(layout):
     )
 
 
+def focus_dialogue(samples):
+    """Move the shared stereo signal to the center without changing the stereo difference."""
+    # upmix_stereo places 0.9 of the stereo average in FC and 0.363604
+    # in each front. Leave the rear compensation in the fronts intact.
+    peak = 0.0
+    for i in range(0, len(samples), CHANNELS):
+        center = samples[i + 2]
+        common = center * (0.363604 / 0.9)
+        samples[i] -= common
+        samples[i + 1] -= common
+        samples[i + 2] = center / 0.9
+        peak = max(peak, abs(samples[i]), abs(samples[i + 1]), abs(samples[i + 2]))
+    # The standard peak measurement precedes this scene-specific adjustment.
+    ceiling = 10 ** (SAMPLE_PEAK_CEILING_DBFS / 20)
+    if peak > ceiling:
+        scale = ceiling / peak
+        for i in range(len(samples)):
+            samples[i] *= scale
+
+
 @dataclass(frozen=True)
 class AudioInputs:
     movie: AudioSource

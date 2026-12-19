@@ -27,14 +27,22 @@ SCENES = {
 }
 
 
+def movie_scenes(config):
+    """Keep explicit previews available even when a scene is omitted from the movie."""
+    scenes = SCENES.copy()
+    if not my_cat_fell.enabled(config):
+        del scenes["my-cat-fell"]
+    return scenes
+
+
 def movie_windows(config, frames, deleted_frames):
     """Keep only the context required for each transition, leaving gaps untouched."""
     windows = []
-    for name, plan in SCENES.items():
+    for name, plan in movie_scenes(config).items():
         edit = plan(config)
         first = min(edit.cut - 1, edit.first_edit_frame)
         window = Window(edit, first, edit.resume + edit.required_follow)
-        if window.stop_frame > frames or edit.deleted_stop_frame > deleted_frames:
+        if window.stop_frame > frames or edit.end_frame >= deleted_frames:
             raise ValueError(f"{name} extends beyond the source video.")
         if windows and first < windows[-1].stop_frame:
             raise ValueError(f"{name} overlaps the previous theatrical edit or is out of order.")
@@ -115,7 +123,7 @@ def render_movie(config_path, output_path):
     windows = movie_windows(config, frames, deleted_frames)
     spans = smart_plan(inputs.theatrical_movie, windows, frames)
     added = 0
-    for name, window in zip(SCENES, windows):
+    for name, window in zip(movie_scenes(config), windows):
         edit = window.edit
         print(f"{name}: theatrical cut {edit.cut}, resume {edit.resume}, deleted {edit.start_frame}-"
               f"{edit.end_frame}, output cut {edit.cut + added}, change {edit.added_frames:+d} frames")

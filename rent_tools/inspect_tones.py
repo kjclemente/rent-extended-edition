@@ -39,16 +39,14 @@ def scene_ranges(config):
                                ("goodbye_love", "Goodbye Love", ""),
                                ("she_still_loves_you", "She Still Loves You", ""),
                                ("alternate_ending", "Alternate Ending", "video_")]:
-        if key not in edits:
+        if key not in edits or (key == "my_cat_fell" and not my_cat_fell.enabled(config)):
             continue
         first, last = frame_settings(config, key, prefix + "start_frame", prefix + "end_frame")
         if last < first:
             raise ValueError(f"Set valid start and end frames in [edits.{key}].")
         start, end = frame_to_seconds(first), frame_to_seconds(last + 1)
         if key == "my_cat_fell":
-            edit = my_cat_fell.plan(config)
-            start = edit.deleted_audio_start_sample / RATE
-            end += edit.return_samples / RATE
+            start = my_cat_fell.plan(config).deleted_audio_start_sample / RATE
         elif key == "alternate_ending":
             start = alternate_ending.plan(config).deleted_audio_start_sample / RATE
         ranges.append((label, float(start), float(end)))

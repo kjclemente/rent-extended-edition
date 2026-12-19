@@ -12,13 +12,21 @@ from .video_transitions import BLACK_FRAMES, FADE_IN, LONG_FADE_OUT, SHORT_FADE_
 
 @dataclass(frozen=True)
 class AudioHandoff:
-    """Equal-power crossfade on the theatrical clock at either picture join."""
+    """Equal-power entrance crossfade on the theatrical clock."""
     first_sample: int
     length: int
 
     @property
     def stop_sample(self):
         return self.first_sample + self.length
+
+
+@dataclass(frozen=True)
+class AudioPrelap:
+    """Independent fades ending at or before the picture return, in samples."""
+    fade_out: int
+    lead: int
+    fade_in: int
 
 
 @dataclass(frozen=True)
@@ -59,8 +67,9 @@ class Insertion:
     start_frame: int
     end_frame: int
     entrance: Dissolve | FromBlack | AudioHandoff | None = None
-    exit: FadeThroughBlack | CutToBlack | AudioHandoff | None = None
+    exit: FadeThroughBlack | CutToBlack | AudioPrelap | None = None
     antialiasing_reference: int | None = None
+    focus_center: bool = False
 
     def __post_init__(self):
         if self.scene_frames < 1:
@@ -74,12 +83,17 @@ class Insertion:
                 raise ValueError("Entrance audio handoff must start by the picture cut.")
             if self.entrance.stop_sample > (self.cut + self.scene_frames) * SAMPLES_PER_FRAME:
                 raise ValueError("Scene is too short for the entrance audio handoff.")
-        if isinstance(self.exit, AudioHandoff):
-            if self.exit.length < 2 or self.exit.first_sample < self.resume * SAMPLES_PER_FRAME:
-                raise ValueError("Return audio handoff must start at or after the returning picture.")
+        entrance_length = FADE_IN if isinstance(self.entrance, FromBlack) else self.overlap
+        if isinstance(self.exit, AudioPrelap):
+            if self.exit.fade_out < 2 or not 2 <= self.exit.fade_in <= self.exit.lead:
+                raise ValueError("Invalid return audio fades.")
+            available = (self.scene_frames - entrance_length) * SAMPLES_PER_FRAME
+            if isinstance(self.entrance, AudioHandoff):
+                available -= max(0, self.entrance.stop_sample - self.cut * SAMPLES_PER_FRAME)
+            if max(self.exit.fade_out, self.exit.lead) > available:
+                raise ValueError("Scene is too short for the return audio fades.")
         if self.resume < self.cut + self.overlap:
             raise ValueError("The theatrical return overlaps the entrance.")
-        entrance_length = FADE_IN if isinstance(self.entrance, FromBlack) else self.overlap
         if self.scene_frames < entrance_length:
             raise ValueError("Scene is too short for the entrance.")
         if isinstance(self.exit, FadeThroughBlack):
@@ -94,10 +108,13 @@ class Insertion:
 
     @property
     def first_edit_frame(self):
-        """First theatrical frame affected by the picture cut or earlier audio handoff."""
+        """Earliest theatrical frame needed for either audio join or the picture cut."""
+        first = self.cut
         if isinstance(self.entrance, AudioHandoff):
-            return self.entrance.first_sample // SAMPLES_PER_FRAME
-        return self.cut
+            first = min(first, self.entrance.first_sample // SAMPLES_PER_FRAME)
+        if isinstance(self.exit, AudioPrelap):
+            first = min(first, (self.resume * SAMPLES_PER_FRAME - self.exit.lead) // SAMPLES_PER_FRAME)
+        return first
 
     @property
     def return_video_frames(self):
@@ -109,23 +126,7 @@ class Insertion:
         if isinstance(self.exit, FadeThroughBlack):
             return max(self.return_video_frames, self.exit.return_delay + self.exit.return_fade)
         entrance_end = self.entrance.stop_sample if isinstance(self.entrance, AudioHandoff) else 0
-        return max(1, self.tail_frames, (entrance_end + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME - self.resume)
-
-    @property
-    def return_samples(self):
-        """Deleted audio retained after the last deleted picture, including the fade."""
-        if isinstance(self.exit, AudioHandoff):
-            return self.exit.stop_sample - self.resume * SAMPLES_PER_FRAME
-        return 0
-
-    @property
-    def tail_frames(self):
-        return (self.return_samples + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME
-
-    @property
-    def deleted_stop_frame(self):
-        """Exclusive end of the deleted source read, including any audio tail."""
-        return self.end_frame + 1 + self.tail_frames
+        return max(1, (entrance_end + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME - self.resume)
 
     @property
     def scene_frames(self):
