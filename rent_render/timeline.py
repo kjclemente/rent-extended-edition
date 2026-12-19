@@ -26,7 +26,7 @@ def write_audio(audio, window, stream):
     first, skip = edit.start_frame, 0
     if isinstance(edit.entrance, AudioHandoff):
         first, skip = divmod(edit.deleted_audio_start_sample, SAMPLES_PER_FRAME)
-    scene = audio.scene(first, edit.end_frame + 1 - first)
+    scene = memoryview(audio.scene(first, edit.deleted_stop_frame - first))
     resume = len(context) - window.follow * stride
     prelap = 0
     if isinstance(edit.exit, CutToBlack):
@@ -36,11 +36,11 @@ def write_audio(audio, window, stream):
     keep = window.lead * stride
     if isinstance(edit.entrance, AudioHandoff):
         # The two tracks share the same clock here. Mix corresponding samples
-        # once and continue straight through the later picture cut.
+        # once and continue straight through the picture cut.
         keep = (edit.entrance.first_sample - window.first_frame * SAMPLES_PER_FRAME) * CHANNELS
         length = edit.entrance.length
         outgoing = context[keep:keep + length * CHANNELS]
-        incoming = memoryview(scene)[skip * CHANNELS:]
+        incoming = scene[skip * CHANNELS:]
         crossfade(outgoing, incoming, CHANNELS, length, curve=equal_power_gain)
     elif isinstance(edit.entrance, Dissolve):
         outgoing = context[window.lead * stride:(window.lead + edit.overlap) * stride]
@@ -55,7 +55,17 @@ def write_audio(audio, window, stream):
             keep = (edit.entrance.audio_end_sample + 1 - window.first_frame * SAMPLES_PER_FRAME) * CHANNELS
         fade(context, CHANNELS, keep // CHANNELS - ANTI_CLICK, ANTI_CLICK, fade_in=False)
         fade(scene, CHANNELS, 0, fade_in_samples, fade_in=True)
-    if isinstance(edit.exit, FadeThroughBlack):
+    if isinstance(edit.exit, AudioHandoff):
+        # Replace the start of the returning audio without moving its clock.
+        # The read is frame-rounded, but the mix ends at the exact sample.
+        stop = (edit.end_frame + 1 - first) * stride
+        tail = scene[stop:stop + edit.return_samples * CHANNELS]
+        delay = (edit.return_samples - edit.exit.length) * CHANNELS
+        incoming = memoryview(returning)
+        incoming[:delay] = tail[:delay]
+        crossfade(tail, incoming[delay:], CHANNELS, edit.exit.length, curve=equal_power_gain)
+        scene = scene[:stop]
+    elif isinstance(edit.exit, FadeThroughBlack):
         length = edit.exit.fade_out * SAMPLES_PER_FRAME
         fade(scene, CHANNELS, edit.scene_frames * SAMPLES_PER_FRAME - length, length, fade_in=False)
         delay = edit.exit.return_delay * SAMPLES_PER_FRAME
@@ -68,10 +78,10 @@ def write_audio(audio, window, stream):
     array("d", context[:keep]).tofile(stream)
     if isinstance(edit.entrance, FromBlack):
         stream.write(bytes(((window.lead + BLACK_FRAMES) * stride - keep) * 8))
-    stream.write(memoryview(scene)[skip * CHANNELS:])
+    stream.write(scene[skip * CHANNELS:])
     if isinstance(edit.exit, CutToBlack):
         stream.write(bytes((edit.exit.black_frames * stride - prelap) * 8))
-    elif edit.exit:
+    elif isinstance(edit.exit, FadeThroughBlack):
         stream.write(bytes(BLACK_FRAMES * stride * 8))
     returning.tofile(stream)
 

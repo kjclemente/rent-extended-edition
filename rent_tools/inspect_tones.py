@@ -3,7 +3,7 @@
 import math
 
 from .inspection_graph import add_graph_option, default_report, report_path, write_report
-from rent_render import alternate_ending
+from rent_render import alternate_ending, my_cat_fell
 from rent_render.audio import RATE
 from rent_render.edits import frame_settings
 from rent_shared.audio_source import resolve_deleted_audio
@@ -35,7 +35,8 @@ def scene_ranges(config):
     edits = config.get("edits", {})
     if not isinstance(edits, dict):
         raise ValueError("[edits] must be a TOML table.")
-    for key, label, prefix in [("halloween", "Halloween", ""), ("goodbye_love", "Goodbye Love", ""),
+    for key, label, prefix in [("my_cat_fell", "My Cat Fell", ""), ("halloween", "Halloween", ""),
+                               ("goodbye_love", "Goodbye Love", ""),
                                ("she_still_loves_you", "She Still Loves You", ""),
                                ("alternate_ending", "Alternate Ending", "video_")]:
         if key not in edits:
@@ -44,7 +45,11 @@ def scene_ranges(config):
         if last < first:
             raise ValueError(f"Set valid start and end frames in [edits.{key}].")
         start, end = frame_to_seconds(first), frame_to_seconds(last + 1)
-        if key == "alternate_ending":
+        if key == "my_cat_fell":
+            edit = my_cat_fell.plan(config)
+            start = edit.deleted_audio_start_sample / RATE
+            end += edit.return_samples / RATE
+        elif key == "alternate_ending":
             start = alternate_ending.plan(config).deleted_audio_start_sample / RATE
         ranges.append((label, float(start), float(end)))
     return ranges

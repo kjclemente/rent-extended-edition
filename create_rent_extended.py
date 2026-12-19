@@ -21,7 +21,7 @@ def render_path(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--movie", action="store_true", help="Smart render all four edits into a complete MKV.")
+    action.add_argument("--movie", action="store_true", help="Smart render all edits into a complete MKV.")
     action.add_argument("--preview", choices=SCENES, help="Render an insertion with theatrical context.")
     parser.add_argument("--output", type=Path, help="Override the automatic filename in the project root (movie) "
                         "or in Previews/. Absolute paths are accepted.")

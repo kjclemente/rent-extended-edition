@@ -46,9 +46,10 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(shifted.end_frame - original.end_frame, -3)
             self.assertEqual(shifted.added_frames, original.added_frames)
             self.assertEqual(shifted.deleted_audio_start_sample - original.deleted_audio_start_sample, -6006)
-        self.assertEqual(after[1].entrance.audio_end_sample - before[1].entrance.audio_end_sample, 2002)
-        self.assertEqual(after[3].entrance.first_sample - before[3].entrance.first_sample, 2002)
-        for index in (1, 3):
+        self.assertEqual(after[2].entrance.audio_end_sample - before[2].entrance.audio_end_sample, 2002)
+        for index in (0, 4):
+            self.assertEqual(after[index].entrance.first_sample - before[index].entrance.first_sample, 2002)
+        for index in (2, 4):
             self.assertEqual(after[index].exit.audio_resume_sample - before[index].exit.audio_resume_sample, 2002)
         for original, shifted in zip(before_ranges, scene_ranges(config)):
             for index in (1, 2):
@@ -89,7 +90,7 @@ class ConfigurationTests(unittest.TestCase):
 
     def test_tone_report_requires_renderer_handoff(self):
         config = load_config(ROOT / "config.example.toml")
-        self.assertEqual(len(scene_ranges(config)), 4)
+        self.assertEqual(len(scene_ranges(config)), 5)
         ending = config["edits"]["alternate_ending"]
         ending["audio_start_timestamp"] = "00:09:30.000"
         del ending["theatrical_audio_handoff_timestamp"]

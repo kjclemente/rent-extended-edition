@@ -24,6 +24,7 @@ _CONFIG_OPTIONS = {
     "deleted_audio": {"cutoff_hz"},
     "offsets": {"theatrical_frames", "deleted_frames"},
     "edits": {
+        "my_cat_fell": {"theatrical_insert_frame", "start_frame", "end_frame"},
         "halloween": {"theatrical_insert_frame", "start_frame", "end_frame"},
         "goodbye_love": {
             "theatrical_end_frame", "theatrical_resume_frame",

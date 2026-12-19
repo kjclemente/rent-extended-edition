@@ -9,7 +9,7 @@ from rent_shared.frame_timing import VIDEO_FRAME_RATE, frame_to_timestamp
 from rent_shared.input_validation import validate_inputs
 from rent_shared.media_probe import audio_streams, count_video_packets, probe_streams, run_ffprobe, video_streams
 
-from . import alternate_ending, goodbye_love, halloween, she_still_loves_you
+from . import alternate_ending, goodbye_love, halloween, my_cat_fell, she_still_loves_you
 from .audio import RATE, SAMPLES_PER_FRAME, resolve_audio
 from .edits import Window
 from .letterbox import letterbox_filter
@@ -19,6 +19,7 @@ from .smart_video import render_picture, smart_plan, source_frame_count
 
 
 SCENES = {
+    "my-cat-fell": my_cat_fell.plan,
     "halloween": halloween.plan,
     "goodbye-love": goodbye_love.plan,
     "she-still-loves-you": she_still_loves_you.plan,
@@ -33,7 +34,7 @@ def movie_windows(config, frames, deleted_frames):
         edit = plan(config)
         first = min(edit.cut - 1, edit.first_edit_frame)
         window = Window(edit, first, edit.resume + edit.required_follow)
-        if window.stop_frame > frames or edit.end_frame >= deleted_frames:
+        if window.stop_frame > frames or edit.deleted_stop_frame > deleted_frames:
             raise ValueError(f"{name} extends beyond the source video.")
         if windows and first < windows[-1].stop_frame:
             raise ValueError(f"{name} overlaps the previous theatrical edit or is out of order.")

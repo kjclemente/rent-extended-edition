@@ -35,31 +35,36 @@ enabled = true
 [deleted_audio]
 cutoff_hz = 15300
 
-[edits.halloween]
+[edits.my_cat_fell]
 theatrical_insert_frame = 5
 start_frame = 1
 end_frame = 4
 
+[edits.halloween]
+theatrical_insert_frame = 25
+start_frame = 26
+end_frame = 29
+
 [edits.goodbye_love]
-theatrical_end_frame = 11
-theatrical_resume_frame = 22
-theatrical_audio_end_timestamp = "00:00:00.550"
-theatrical_audio_resume_timestamp = "00:00:00.800"
-start_frame = 6
-end_frame = 60
+theatrical_end_frame = 31
+theatrical_resume_frame = 42
+theatrical_audio_end_timestamp = "00:00:01.384167"
+theatrical_audio_resume_timestamp = "00:00:01.634167"
+start_frame = 31
+end_frame = 85
 
 [edits.she_still_loves_you]
-theatrical_reference_frame = 286
-start_frame = 62
-end_frame = 186
+theatrical_reference_frame = 306
+start_frame = 87
+end_frame = 211
 
 [edits.alternate_ending]
-theatrical_insert_frame = 188
-theatrical_resume_frame = 200
-theatrical_audio_handoff_timestamp = "00:00:07.600"
-theatrical_audio_resume_timestamp = "00:00:08.300"
-video_start_frame = 200
-video_end_frame = 209
+theatrical_insert_frame = 208
+theatrical_resume_frame = 220
+theatrical_audio_handoff_timestamp = "00:00:08.434167"
+theatrical_audio_resume_timestamp = "00:00:09.134167"
+video_start_frame = 225
+video_end_frame = 234
 """
 
 
@@ -70,7 +75,7 @@ class MovieTests(unittest.TestCase):
         config["video"].update(theatrical_letterbox_height=0, deleted_letterbox_height=0)
         windows = movie_windows(config, 194256, 17352)
         # A subset of the IDRs found in the theatrical file, around each edit.
-        points = [159581, 159600, 159640, 163175, 163215, 163255, 170292, 170368,
+        points = [144606, 144607, 144647, 159581, 159600, 159640, 163175, 163215, 163255, 170292, 170368,
                   170408, 170448, 182641, 182681, 185225, 185265]
         def packets(path, start, *, idr_only):
             return iter(points if idr_only else [start - 4])
@@ -78,7 +83,7 @@ class MovieTests(unittest.TestCase):
         with patch("rent_render.smart_video.packet_frames", side_effect=packets):
             spans = smart_plan(None, windows, 194256)
         self.assertEqual(sum(s.frames for s in spans if not s.edit), 191396)
-        self.assertEqual([s.frames for s in spans if s.edit], [2133, 8292, 1648, 2698])
+        self.assertEqual([s.frames for s in spans if s.edit], [857, 2133, 8292, 1648, 2698])
         # Exercise the production patch filters at the real lengths with tiny frames.
         white = ("-f", "lavfi", "-i", "color=white:s=16x16:r=24000/1001")
         red = ("-f", "lavfi", "-i", "color=red:s=16x16:r=24000/1001")
@@ -92,15 +97,16 @@ class MovieTests(unittest.TestCase):
                          "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-")
             self.assertEqual(len(raw), span.frames * 6)
             y.extend(raw[::6])
-        self.assertEqual(len(y), 206167)
-        self.assertEqual(y[159599:161734], bytes([235] + [81] * 2133 + [235]))
-        self.assertEqual(y[165315:165387], bytes([16]) * 72)
-        self.assertEqual(y[173480:173600], bytes([16]) * 120)
-        self.assertEqual(y[173600], 235)
-        self.assertTrue(all(81 < level < 235 for level in y[180641:180713]))
-        self.assertEqual(y[194478:197078], bytes([81]) * 2600)
-        self.assertEqual(y[197078:197150], bytes([16]) * 72)
-        self.assertEqual(y[197150:], bytes([235]) * (194256 - 185239))
+        self.assertEqual(len(y), 207024)
+        self.assertEqual(y[144606:145465], bytes([235] + [81] * 857 + [235]))
+        self.assertEqual(y[160456:162591], bytes([235] + [81] * 2133 + [235]))
+        self.assertEqual(y[166172:166244], bytes([16]) * 72)
+        self.assertEqual(y[174337:174457], bytes([16]) * 120)
+        self.assertEqual(y[174457], 235)
+        self.assertTrue(all(81 < level < 235 for level in y[181498:181570]))
+        self.assertEqual(y[195335:197935], bytes([81]) * 2600)
+        self.assertEqual(y[197935:198007], bytes([16]) * 72)
+        self.assertEqual(y[198007:], bytes([235]) * (194256 - 185239))
 
     def test_join_mismatch_is_an_error(self):
         # A continuous decode must agree with both sides even for short spans.
@@ -122,7 +128,7 @@ class MovieTests(unittest.TestCase):
     def test_project_timeline(self):
         config = load_config(ROOT / "config.example.toml")
         windows = movie_windows(config, 194256, 17352)
-        self.assertEqual([w.edit.added_frames for w in windows], [2133, 8212, 1492, 74])
+        self.assertEqual([w.edit.added_frames for w in windows], [857, 2133, 8212, 1492, 74])
         self.assertEqual(windows[-1].first_frame, 181712)
         for frames, deleted in [(185239, 17352), (194256, 17214)]:
             with self.assertRaisesRegex(ValueError, "beyond"):
@@ -171,27 +177,27 @@ class MovieTests(unittest.TestCase):
             (directory / "Audio Cache/Theatrical Audio.pcm").write_bytes(b"invalid cache")
             for name, color, signal in [("movie proxy", "blue", "0.25|0|0|0|0|0:c=5.1(side)"),
                                         ("deleted", "white", "0.1|0.1:c=stereo")]:
-                ffmpeg("-f", "lavfi", "-i", f"color={color}:s=1920x1080:r=24000/1001:d=9",
-                       "-f", "lavfi", "-i", f"aevalsrc={signal}:s=48000:d=9.01",
+                ffmpeg("-f", "lavfi", "-i", f"color={color}:s=1920x1080:r=24000/1001:d=9.84",
+                       "-f", "lavfi", "-i", f"aevalsrc={signal}:s=48000:d=9.85",
                        "-c:v", "libx264", "-preset", "ultrafast", "-g", 5, "-bf", 2, "-x264-params", "b-pyramid=none", "-c:a", "flac", inputs / f"{name}.mkv")
             output = directory / "Rent (2005) - Extended Edition.mkv"
             command = [sys.executable, str(directory / "create_rent_extended.py"), "--movie"]
             result = subprocess.run(command, cwd=directory, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("copy 31 frames, encode 590 frames", result.stdout)
+            self.assertIn("copy 51 frames, encode 594 frames", result.stdout)
             self.assertNotIn("Warning:", result.stderr)
-            verify_movie(output, 216 + 4 + 237 + 94 + 70, "5.1(side)")
+            verify_movie(output, 236 + 4 + 4 + 237 + 94 + 70, "5.1(side)")
             self.assertEqual(video_streams(probe_streams(output))[0]["codec_name"], "h264")
             tracks = audio_streams(probe_streams(output))
             self.assertEqual([t["codec_name"] for t in tracks], ["pcm_s24le", "ac3"])
             self.assertEqual([t["disposition"]["default"] for t in tracks], [1, 0])
             self.assertEqual(tracks[1]["bit_rate"], "640000")
             with self.assertRaisesRegex(ValueError, "Final video frame count"):
-                verify_movie(output, 622, "5.1(side)")
+                verify_movie(output, 646, "5.1(side)")
             with patch("rent_render.movie.run_ffprobe", return_value=subprocess.CompletedProcess(
                     [], 0, stdout="1,2002\n", stderr="")):
                 with self.assertRaisesRegex(ValueError, "Final decoded audio length"):
-                    verify_movie(output, 621, "5.1(side)")
+                    verify_movie(output, 645, "5.1(side)")
 
             def slice_hashes(path):
                 # Compare compressed slice bytes, ignoring repeated parameter sets.
@@ -201,35 +207,39 @@ class MovieTests(unittest.TestCase):
 
             original = slice_hashes(inputs / "movie proxy.mkv")
             joined = slice_hashes(output)
-            self.assertEqual(len(joined), 621)
+            self.assertEqual(len(joined), 645)
             self.assertEqual(joined[:5], original[:5])
-            self.assertEqual(joined[9:14], original[5:10])
-            self.assertEqual(joined[-16:], original[200:])
+            self.assertEqual(joined[9:29], original[5:25])
+            self.assertEqual(joined[33:38], original[25:30])
+            self.assertEqual(joined[-16:], original[220:])
             values = ffmpeg("-i", output, "-vf", "crop=2:2", "-pix_fmt", "yuv420p", "-f", "rawvideo", "-")[::6]
             self.assertEqual(values[:5], values[-5:])
             self.assertGreater(values[5], values[4])
             self.assertEqual(values[9], values[0])
-            self.assertEqual(values[16:88], bytes([16]) * 72)
+            self.assertEqual(values[40:112], bytes([16]) * 72)
             self.assertEqual(values[-88:-16], bytes([16]) * 72)
             samples = array("f", ffmpeg("-i", output, "-map", "0:a:0", "-af", "pan=mono|c0=c0",
                                         "-f", "f32le", "-"))
-            self.assertEqual(samples[5 * 2002 - 240], 0.25)
-            for cut in (5 * 2002, 9 * 2002):
+            # My Cat Fell continues over the returning blue picture.
+            self.assertAlmostEqual(samples[9 * 2002 + 10560], 0.0363604 * 10 ** 0.1, places=4)
+            self.assertEqual(samples[9 * 2002 + 32160], 0.25)
+            self.assertEqual(samples[29 * 2002 - 240], 0.25)
+            for cut in (29 * 2002, 33 * 2002):
                 self.assertEqual(samples[cut - 1], 0)
                 self.assertEqual(samples[cut], 0)
-            self.assertAlmostEqual(samples[5 * 2002 + 239], 0.0363604 * 10 ** 0.1, places=4)
-            self.assertEqual(samples[9 * 2002 + 239], 0.25)
-            self.assertEqual(samples[4 * 2002 + 26400], 0)
-            self.assertEqual(samples[4 * 2002 + 26401], 0)
+            self.assertAlmostEqual(samples[29 * 2002 + 239], 0.0363604 * 10 ** 0.1, places=4)
+            self.assertEqual(samples[33 * 2002 + 239], 0.25)
+            self.assertEqual(samples[28 * 2002 + 26400], 0)
+            self.assertEqual(samples[28 * 2002 + 26401], 0)
             # The fixture has a constant theatrical left channel and no center.
             # Subtract the identical deleted front contribution from the right.
             right = array("f", ffmpeg("-i", output, "-map", "0:a:0", "-af", "pan=mono|c0=c1",
                                       "-f", "f32le", "-"))
-            stop = 267 * 2002 + 141008
+            stop = 291 * 2002 + 141008
             for i, level in [(stop - 240, 0.25), (stop - 1, 0), (stop + 500, 0)]:
                 self.assertAlmostEqual(samples[i] - right[i], level, places=5)
             self.assertAlmostEqual(samples[stop - 120] - right[stop - 120], 0.125, delta=0.001)
-            siren = (267 + 125 + 72 + 6) * 2002
+            siren = (291 + 125 + 72 + 6) * 2002
             self.assertEqual(samples[siren], 0)
             self.assertAlmostEqual(samples[siren + 18 * 2002], 0.125, places=4)
             self.assertEqual(samples[siren + 36 * 2002], 0.25)

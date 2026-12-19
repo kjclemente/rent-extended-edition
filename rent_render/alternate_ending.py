@@ -15,6 +15,8 @@ def plan(config):
     )
     center = audio_sample(config, "alternate_ending", "theatrical_audio_handoff_timestamp")
     credits = audio_sample(config, "alternate_ending", "theatrical_audio_resume_timestamp")
+    if center + CROSSFADE_SAMPLES // 2 > cut * SAMPLES_PER_FRAME:
+        raise ValueError("Audio handoff must finish before the picture cut.")
     if not (resume - BLACK_FRAMES) * SAMPLES_PER_FRAME <= credits <= resume * SAMPLES_PER_FRAME:
         raise ValueError("Credits audio must resume during the black screen or at the first credits frame.")
     if credits < center + CROSSFADE_SAMPLES // 2:

@@ -63,7 +63,17 @@ theatrical_frames = 0
 deleted_frames = 0
 
 # Ranges from the deleted scenes include the start and end frames.
-# The start_frame and end_frame settings select both picture and audio.
+# Audio crossfades can use samples just outside the picture range.
+
+[edits.my_cat_fell]
+# In the scene where Benny returns their belongings to the apartment,
+# insert before this theatrical frame, then resume at the same frame.
+theatrical_insert_frame = 144607  # First frame of the shot where Mimi tells Roger "Nothing happened."
+# First frame of the shot where Benny asks Roger how the songwriting is going.
+start_frame = 464
+# Last frame of the shot before Angel and Collins laugh. Keep the deleted
+# audio for another 220 ms, then crossfade to the theatrical mix over 450 ms.
+end_frame = 1320
 
 [edits.halloween]
 # Insert before this theatrical frame, then resume at the same frame.

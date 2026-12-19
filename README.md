@@ -5,8 +5,9 @@
 
 ## Overview
 
-This project renders an extended cut of *Rent* (2005) using the theatrical movie and four deleted scenes:
+This project renders an extended cut of *Rent* (2005) by adding footage from five deleted scenes to the theatrical movie.
 
+- My Cat Fell (without the final shot of Angel and Collins laughing)
 - Halloween
 - Goodbye Love (extended)
 - She Still Loves You
@@ -93,10 +94,10 @@ The finished movie contains H.264 video and uses the edited 48 kHz, 24-bit LPCM 
 Use `--preview <scene>` to render one edit with surrounding theatrical footage so you can review the picture and audio transitions.
 
 ```sh
-python create_rent_extended.py --preview halloween
+python create_rent_extended.py --preview my-cat-fell
 ```
 
-The available scene names are `halloween`, `goodbye-love`, `she-still-loves-you`, and `alternate-ending`.
+The available scene names are `my-cat-fell`, `halloween`, `goodbye-love`, `she-still-loves-you`, and `alternate-ending`.
 
 By default, previews are saved in `Previews/` and named after the scene.
 

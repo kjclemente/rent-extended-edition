@@ -12,9 +12,13 @@ from .video_transitions import BLACK_FRAMES, FADE_IN, LONG_FADE_OUT, SHORT_FADE_
 
 @dataclass(frozen=True)
 class AudioHandoff:
-    """Audio crossfade on the theatrical clock before a straight picture cut."""
+    """Equal-power crossfade on the theatrical clock at either picture join."""
     first_sample: int
     length: int
+
+    @property
+    def stop_sample(self):
+        return self.first_sample + self.length
 
 
 @dataclass(frozen=True)
@@ -55,7 +59,7 @@ class Insertion:
     start_frame: int
     end_frame: int
     entrance: Dissolve | FromBlack | AudioHandoff | None = None
-    exit: FadeThroughBlack | CutToBlack | None = None
+    exit: FadeThroughBlack | CutToBlack | AudioHandoff | None = None
     antialiasing_reference: int | None = None
 
     def __post_init__(self):
@@ -66,8 +70,13 @@ class Insertion:
         if isinstance(self.entrance, AudioHandoff):
             if self.entrance.length < 2 or self.deleted_audio_start_sample < 0 or self.entrance.first_sample < 0:
                 raise ValueError("Audio handoff must fit both source tracks.")
-            if self.entrance.first_sample + self.entrance.length > self.cut * SAMPLES_PER_FRAME:
-                raise ValueError("Audio handoff must finish before the picture cut.")
+            if self.entrance.first_sample > self.cut * SAMPLES_PER_FRAME:
+                raise ValueError("Entrance audio handoff must start by the picture cut.")
+            if self.entrance.stop_sample > (self.cut + self.scene_frames) * SAMPLES_PER_FRAME:
+                raise ValueError("Scene is too short for the entrance audio handoff.")
+        if isinstance(self.exit, AudioHandoff):
+            if self.exit.length < 2 or self.exit.first_sample < self.resume * SAMPLES_PER_FRAME:
+                raise ValueError("Return audio handoff must start at or after the returning picture.")
         if self.resume < self.cut + self.overlap:
             raise ValueError("The theatrical return overlaps the entrance.")
         entrance_length = FADE_IN if isinstance(self.entrance, FromBlack) else self.overlap
@@ -99,7 +108,24 @@ class Insertion:
     def required_follow(self):
         if isinstance(self.exit, FadeThroughBlack):
             return max(self.return_video_frames, self.exit.return_delay + self.exit.return_fade)
-        return 1
+        entrance_end = self.entrance.stop_sample if isinstance(self.entrance, AudioHandoff) else 0
+        return max(1, self.tail_frames, (entrance_end + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME - self.resume)
+
+    @property
+    def return_samples(self):
+        """Deleted audio retained after the last deleted picture, including the fade."""
+        if isinstance(self.exit, AudioHandoff):
+            return self.exit.stop_sample - self.resume * SAMPLES_PER_FRAME
+        return 0
+
+    @property
+    def tail_frames(self):
+        return (self.return_samples + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME
+
+    @property
+    def deleted_stop_frame(self):
+        """Exclusive end of the deleted source read, including any audio tail."""
+        return self.end_frame + 1 + self.tail_frames
 
     @property
     def scene_frames(self):
@@ -118,7 +144,7 @@ class Insertion:
     @property
     def added_frames(self):
         before = BLACK_FRAMES if isinstance(self.entrance, FromBlack) else 0
-        after = BLACK_FRAMES if self.exit else 0
+        after = BLACK_FRAMES if isinstance(self.exit, FadeThroughBlack) else 0
         if isinstance(self.exit, CutToBlack):
             after = self.exit.black_frames
         return self.scene_frames + before + after - (self.resume - self.cut)
