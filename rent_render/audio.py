@@ -138,6 +138,9 @@ def read_surround(source, first, count, layout, cutoff=None, gain_db=0.0):
     samples = None
     if cutoff is None and source.rate == RATE:
         samples = source.read_cached_samples(start, start + length)
+        # Match the decoder's float64 output before any in-place fades or mixing.
+        if samples is not None and samples.typecode == "f":
+            samples = array("d", samples)
     if samples is None:
         graph = surround_graph(source, layout, cutoff, gain_db)
         graph += f",atrim=start_sample={start}:end_sample={start + length}[out]"

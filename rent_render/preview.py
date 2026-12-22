@@ -9,13 +9,22 @@ from rent_shared.input_validation import validate_inputs
 from rent_shared.media_probe import audio_streams, count_video_packets, probe_streams, video_streams
 
 from .audio import CHANNELS, RATE, SAMPLES_PER_FRAME, resolve_audio
+from .audio_transitions import fade
 from .edits import Window
 from .scene_media import destination
-from .timeline import picture_graph, write_audio
+from .timeline import ANTI_CLICK, picture_graph, write_audio
 
 
 def preview_window(edit):
     return Window(edit, edit.first_edit_frame - 120, edit.resume + max(216, edit.required_follow))
+
+
+def write_preview_audio(audio, window, stream):
+    # Both preview edges lie in the retained theatrical context, outside the edit.
+    context = audio.theatrical(window.first_frame, window.stop_frame - window.first_frame)
+    fade(context, CHANNELS, 0, ANTI_CLICK, fade_in=True)
+    fade(context, CHANNELS, len(context) // CHANNELS - ANTI_CLICK, ANTI_CLICK, fade_in=False)
+    write_audio(audio, window, stream, context=context)
 
 
 def render_preview(config_path, output_path, plan):
@@ -32,7 +41,7 @@ def render_preview(config_path, output_path, plan):
         raw = Path(temp) / "audio.f64"
         staging = Path(temp) / "scene.mkv"
         with raw.open('wb') as stream:
-            write_audio(audio_inputs, window, stream)
+            write_preview_audio(audio_inputs, window, stream)
         if raw.stat().st_size != window.output_frames * CHANNELS * SAMPLES_PER_FRAME * 8:
             raise ValueError("Scene audio length does not match the picture.")
         ffmpeg(*(arg for path in inputs for arg in ("-i", path)),

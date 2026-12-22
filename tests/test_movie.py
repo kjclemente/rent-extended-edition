@@ -7,11 +7,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from rent_render.letterbox import letterbox_filter
-from rent_render.movie import compatibility_track_enabled, movie_windows, verify_movie
+from rent_render.edits import Window
+from rent_render.movie import compatibility_track_enabled, movie_scenes, movie_windows, verify_movie
 from rent_render.smart_video import Span, mux_movie, patch_graph, smart_plan, verify_joins
+from rent_render.timeline import picture_graph
 from rent_shared.ffmpeg import ffmpeg
 from rent_shared.config import load_config
 from rent_shared.media_probe import audio_streams, probe_streams, video_streams
+from rent_tools import split_clips
 from tests.project_fixture import install_scripts
 
 
@@ -69,6 +72,54 @@ video_end_frame = 234
 
 
 class MovieTests(unittest.TestCase):
+    def test_prepared_clips_match_original_for_every_scene(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            inputs = root / "Input Files"
+            inputs.mkdir()
+            config_path = root / "config.toml"
+            config_path.write_text(FIXTURE, encoding="utf-8")
+            config = load_config(config_path)
+            movie = inputs / config["inputs"]["theatrical_movie"]
+            deleted = inputs / config["inputs"]["deleted_scenes"]
+            # Vary all three planes with the frame number so a repeated or shifted
+            # frame is detectable even across a clip join inside the dissolve.
+            for path, phase in ((movie, 0), (deleted, 73)):
+                pattern = (f"nullsrc=s=32x32:r=24000/1001,format=yuv420p,"
+                           f"geq=lum='16+mod(X+Y+N+{phase},220)':"
+                           "cb='16+mod(X+3*N,225)':cr='16+mod(Y+7*N,225)'")
+                ffmpeg("-f", "lavfi", "-i", pattern, "-frames:v", 288, "-c:v", "libx264",
+                       "-preset", "ultrafast", "-qp", 0, "-g", 12, path)
+            with patch.object(split_clips, "CONFIG_PATH", config_path), \
+                    patch.object(split_clips, "TARGET_CLIP_SECONDS", 1):
+                self.assertIsNone(split_clips.run_split_clips(None))
+
+            def render(window, enabled):
+                config["clips"]["enabled"] = enabled
+                paths, graph = picture_graph(config_path, config, window, root)
+                theatrical = [p for p in paths if p != deleted]
+                if enabled:
+                    self.assertGreater(len(set(theatrical)), 1)
+                    self.assertTrue(all(p.parent == root / "Theatrical Clips" for p in theatrical))
+                else:
+                    self.assertEqual(theatrical, [movie, movie])
+                raw = ffmpeg(*(arg for path in paths for arg in ("-i", path)),
+                             "-filter_complex", graph, "-map", "[picture]", "-fps_mode", "passthrough",
+                             "-pix_fmt", "yuv420p", "-f", "rawvideo", "-")
+                self.assertEqual(len(raw), window.output_frames * 32 * 32 * 3 // 2)
+                return raw
+
+            scenes = movie_scenes(config)
+            self.assertEqual(set(scenes), {"my-cat-fell", "halloween", "goodbye-love",
+                                           "she-still-loves-you", "alternate-ending"})
+            for name, build in scenes.items():
+                with self.subTest(scene=name):
+                    edit = build(config)
+                    window = Window(edit, edit.cut - 9, edit.resume + 60)
+                    original = render(window, False)
+                    clipped = render(window, True)
+                    self.assertTrue(original == clipped, f"Decoded picture differs for {name}")
+
     def test_full_length_picture(self):
         config = load_config(ROOT / "config.example.toml")
         # The tiny timing fixture below has no letterbox bars.

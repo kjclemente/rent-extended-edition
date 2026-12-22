@@ -17,10 +17,14 @@ My Cat Fell is optional because Mark appears suddenly at the start of the insert
 
 This script is intended for use with legally obtained copies of the theatrical movie and deleted scenes. The public release contains no source media. Supply both files to render the extended cut.
 
+## Video Showcase
+
+[Watch Deleted Scene Integration on YouTube](https://youtu.be/YfD_UT8iRzs)
+
 ## Requirements and source files
 
 - **Python 3.11 or later.** Installing NumPy from `requirements.txt` requires **Python 3.12 or later**.
-- **FFmpeg and FFprobe 9.1 or later** on your `PATH`. Use an FFmpeg build with the `libx264` encoder and the `zscale` filter used by the default letterbox settings.
+- **FFmpeg and FFprobe 9.1 or later** on your `PATH`. Use an FFmpeg build with the `libx264` encoder and the `zscale` filter used by the default letterbox settings. Comparison videos also require the `drawtext` filter.
 - **NumPy** for optional features. See [Optional NumPy installation](#optional-numpy-installation).
 
 | Default filename | Required contents |
@@ -75,7 +79,7 @@ Run `python rent_tools.py cache-audio` to save a reusable copy of the selected t
 
 Allow extra disk space for both commands and plenty of time to prepare the theatrical clips.
 
-The example config lets previews and inspection commands use matching clips or cached audio when available. They read from the theatrical movie if the prepared files are missing, out of date, or disabled with `enabled = false` in `[clips]` or `[audio_cache]`. Full-movie renders use the original theatrical video and audio.
+The example config lets previews, comparisons, and inspection commands use matching clips or cached audio when available. They read from the theatrical movie if the prepared files are missing, out of date, or disabled with `enabled = false` in `[clips]` or `[audio_cache]`. Full-movie renders use the original theatrical video and audio.
 
 A rerun keeps the theatrical clips if they match the configured movie and keeps the audio cache if it matches both the movie and the selected audio track.
 
@@ -103,13 +107,33 @@ The available scene names are `my-cat-fell`, `halloween`, `goodbye-love`, `she-s
 
 By default, previews are saved in `Previews/` and named after the scene.
 
+## Compare the theatrical and extended editions
+
+- **Deleted Scene Integration** pairs clips from the two editions to show where the deleted scenes fit into the film.
+- **Alternate Ending Comparison** shows both endings in full, starting with the theatrical version.
+
+Run this command to save both videos as 1080p MP4 files in `Edition Comparisons/`.
+
+```sh
+python create_rent_extended.py --comparison
+```
+
+To render just one video, add `showcase` for Deleted Scene Integration or `endings` for the Alternate Ending Comparison.
+
+```sh
+python create_rent_extended.py --comparison showcase
+python create_rent_extended.py --comparison endings
+```
+
+The renderer looks for Arial in your system fonts for titles and labels. If Arial is unavailable, FFmpeg may use a different font.
+
 ## Audio from the deleted scenes
 
-Full-movie renders and previews automatically filter the original stereo audio from the deleted scenes to reduce high-pitched noise, then upmix it to 5.1 surround sound. The example config sets the cutoff to 15,300 Hz (`cutoff_hz` under `[deleted_audio]`). Set it to `0` to turn off the filter. Use [`inspect-tones`](#inspection-and-analysis-tools) to compare the original and filtered audio.
+Full-movie renders, previews and comparisons automatically filter the original stereo audio from the deleted scenes to reduce high-pitched noise, then upmix it to 5.1 surround sound. The example config sets the cutoff to 15,300 Hz (`cutoff_hz` under `[deleted_audio]`). Set it to `0` to turn off the filter. Use [`inspect-tones`](#inspection-and-analysis-tools) to compare the original and filtered audio.
 
 ## Command help and output files
 
-Run `python create_rent_extended.py --help` for movie and preview options, or `python rent_tools.py --help` for the list of tools. Add `--help` after a tool name for its options.
+Run `python create_rent_extended.py --help` for movie, preview and comparison options, or `python rent_tools.py --help` for the list of tools. Add `--help` after a tool name for its options.
 
 Use `--output <path>` to choose a filename or location. Relative paths start in the folder shown below. If the filename or path contains spaces, put double quotes around the entire value. Choose a location outside `Input Files/`, which is reserved for source media.
 
@@ -117,9 +141,10 @@ Use `--output <path>` to choose a filename or location. Relative paths start in 
 | --- | --- | --- |
 | Full movie | Project folder | `.mkv` |
 | Scene preview | `Previews/` | `.mkv` |
+| Comparison | `Edition Comparisons/` | `.mp4` |
 | HTML analysis report | `Analysis Reports/` | `.html` |
 
-If the default filename is taken, previews and analysis reports add a number, such as `Halloween (2).mkv`. A full-movie render or any command with an explicit `--output` filename rejects a destination that already exists.
+If the default filename is taken, previews, comparisons and analysis reports add a number, such as `Halloween (2).mkv`. A full-movie render or any command with an explicit filename rejects a destination that already exists.
 
 ## Advanced configuration
 

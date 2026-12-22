@@ -100,14 +100,19 @@ def patch_graph(span, letterbox):
     return ";".join(graph)
 
 
-def encode_patch(inputs, span, output, letterbox):
+def patch_inputs(inputs, span, directory):
     edit = span.edit
     args = []
     for path, frame in ((inputs.theatrical_movie, min(span.start, edit.cut - 1)),
                         (inputs.deleted_scenes, edit.start_frame), (inputs.theatrical_movie, edit.resume)):
         args.extend(["-threads", "4", "-ss", seek(frame), "-i", str(path)])
-    for path in prepare_crops(edit, inputs.deleted_scenes, output.parent):
+    for path in prepare_crops(edit, inputs.deleted_scenes, directory):
         args.extend(["-i", str(path)])
+    return args
+
+
+def encode_patch(inputs, span, output, letterbox):
+    args = patch_inputs(inputs, span, output.parent)
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-xerror", "-stats", *args,
         "-filter_complex", patch_graph(span, letterbox), "-map", "[picture]", "-map_metadata", "-1", "-map_chapters", "-1",

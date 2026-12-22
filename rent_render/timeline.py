@@ -17,12 +17,13 @@ from .video_transitions import BLACK_FRAMES, FADE_IN, FRAME_CLOCK, dissolve, fad
 ANTI_CLICK = RATE * 5 // 1000  # Samples per channel, inside each retained edge.
 
 
-def write_audio(audio, window, stream):
+def write_audio(audio, window, stream, *, context=None):
     """Append interleaved float64 samples, preserving the theatrical source clock."""
     edit = window.edit
     stride = CHANNELS * SAMPLES_PER_FRAME
     # Read across the replaced frames once to keep both theatrical joins sample-aligned.
-    context = audio.theatrical(window.first_frame, window.stop_frame - window.first_frame)
+    if context is None:
+        context = audio.theatrical(window.first_frame, window.stop_frame - window.first_frame)
     first, skip = edit.start_frame, 0
     if isinstance(edit.entrance, AudioHandoff):
         first, skip = divmod(edit.deleted_audio_start_sample, SAMPLES_PER_FRAME)
