@@ -19,7 +19,7 @@ This script is intended for use with legally obtained copies of the theatrical m
 
 ## Video Showcase
 
-[Watch Deleted Scene Integration on YouTube](https://youtu.be/YfD_UT8iRzs)
+[Watch Deleted Scene Integration on YouTube](https://youtu.be/VlQydys7NIs)
 
 ## Requirements and source files
 
